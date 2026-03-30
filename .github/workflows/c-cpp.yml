@@ -1,0 +1,140 @@
+name: C++ CI
+
+on:
+  push:
+    branches: ["dev"]
+  pull_request:
+    branches: ["main"]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpp-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUILD_DIR: build
+
+jobs:
+  build-and-test:
+    name: Build and test (${{ matrix.compiler }}, ${{ matrix.build_type }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+        build_type: [Debug, Release]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            clang \
+            cmake \
+            ninja-build \
+            make \
+            pkg-config \
+            autoconf \
+            automake \
+            libtool
+
+      - name: Select compiler
+        shell: bash
+        run: |
+          if [ "${{ matrix.compiler }}" = "gcc" ]; then
+            echo "CC=gcc" >> "$GITHUB_ENV"
+            echo "CXX=g++" >> "$GITHUB_ENV"
+          else
+            echo "CC=clang" >> "$GITHUB_ENV"
+            echo "CXX=clang++" >> "$GITHUB_ENV"
+          fi
+
+      - name: Detect build system
+        id: detect
+        shell: bash
+        run: |
+          if [ -f "CMakeLists.txt" ]; then
+            echo "build_system=cmake" >> "$GITHUB_OUTPUT"
+          elif [ -x "./configure" ] || [ -f "configure.ac" ] || [ -f "configure.in" ]; then
+            echo "build_system=autotools" >> "$GITHUB_OUTPUT"
+          elif [ -f "Makefile" ] || [ -f "makefile" ]; then
+            echo "build_system=make" >> "$GITHUB_OUTPUT"
+          else
+            echo "Unsupported project layout."
+            exit 1
+          fi
+
+      - name: Configure with CMake
+        if: steps.detect.outputs.build_system == 'cmake'
+        run: |
+          cmake -S . -B "${BUILD_DIR}" \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DCMAKE_C_COMPILER="${CC}" \
+            -DCMAKE_CXX_COMPILER="${CXX}" \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DCMAKE_CXX_STANDARD=23 \
+            -DCMAKE_CXX_STANDARD_REQUIRED=ON \
+            -DCMAKE_CXX_EXTENSIONS=OFF
+
+      - name: Build with CMake
+        if: steps.detect.outputs.build_system == 'cmake'
+        run: |
+          cmake --build "${BUILD_DIR}" --parallel
+
+      - name: Run tests with CTest
+        if: steps.detect.outputs.build_system == 'cmake'
+        run: |
+          if [ -f "${BUILD_DIR}/CTestTestfile.cmake" ] || [ -d "${BUILD_DIR}/Testing" ]; then
+            ctest --test-dir "${BUILD_DIR}" --output-on-failure --build-config "${{ matrix.build_type }}"
+          else
+            echo "No CTest tests found. Skipping."
+          fi
+
+      - name: Configure Autotools
+        if: steps.detect.outputs.build_system == 'autotools'
+        run: |
+          if [ ! -x ./configure ]; then
+            autoreconf -fi
+          fi
+          ./configure CC="${CC}" CXX="${CXX}"
+
+      - name: Build Autotools or Make project
+        if: steps.detect.outputs.build_system == 'autotools' || steps.detect.outputs.build_system == 'make'
+        run: |
+          make -j"$(nproc)"
+
+      - name: Run make check
+        if: steps.detect.outputs.build_system == 'autotools' || steps.detect.outputs.build_system == 'make'
+        run: |
+          if make -qp 2>/dev/null | grep -qE '^[[:alnum:]_.-]+check:'; then
+            make check
+          else
+            echo "No check target found. Skipping."
+          fi
+
+      - name: Run make test
+        if: steps.detect.outputs.build_system == 'autotools' || steps.detect.outputs.build_system == 'make'
+        run: |
+          if make -qp 2>/dev/null | grep -qE '^[[:alnum:]_.-]+test:'; then
+            make test
+          else
+            echo "No test target found. Skipping."
+          fi
+
+      - name: Run make distcheck
+        if: matrix.compiler == 'gcc' && matrix.build_type == 'Release' && (steps.detect.outputs.build_system == 'autotools' || steps.detect.outputs.build_system == 'make')
+        run: |
+          if make -qp 2>/dev/null | grep -qE '^distcheck:'; then
+            make distcheck
+          else
+            echo "No distcheck target found. Skipping."
+          fi

@@ -1,48 +1,28 @@
 #ifndef MEMORY_POOL_H
-
 #define MEMORY_POOL_H
 
- 
-
-#include <cstddef>  // for size_t
+#include <cstddef>
 #include <vector>
 
- 
-
-// Memory Pool Class
-
 class MemoryPool {
-
 public:
+    size_t alloc_count;
+    size_t dealloc_count;
+    size_t reuse_count;
 
-    // Constructor to initialize the memory pool with a default chunk size
-    MemoryPool(size_t chunk_size = 1024);
-
-   
-
-    // Destructor to free all allocated memory chunks
+    MemoryPool();
     ~MemoryPool();
 
- 
-
-    // Allocate memory block of requested size
-    int* allocate(size_t size);
-
- 
-
-    // Deallocate previously allocated memory
-    void deallocate(int* ptr);
-
- 
+    void Initialize(size_t size);
+    void* allocate(size_t size);
+    void deallocate(void* ptr);
 
 private:
-
-    size_t chunk_size;  // The chunk size for allocation
-    std::vector<int*> pool;  // Vector to keep track of allocated chunks
-    std::vector<int*> free_list;  // Stack to store free memory blocks
-
+    size_t pool_size;
+    char* memory_block;
+    size_t offset;
+    std::vector<void*> free_list;
+    std::vector<void*> fallback_allocs;
 };
 
- 
-
-#endif // MEMORY_POOL_H
+#endif

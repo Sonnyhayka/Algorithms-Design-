@@ -1,24 +1,49 @@
 #include "memory_pool.h"
+#include <cstring>
 
-MemoryPool::MemoryPool(size_t chunk_size) : chunk_size(chunk_size) {}
+MemoryPool::MemoryPool()
+    : alloc_count(0), dealloc_count(0), reuse_count(0),
+      pool_size(0), memory_block(nullptr), offset(0) {}
 
 MemoryPool::~MemoryPool() {
-    for (int* ptr : pool)
-        delete[] ptr;
+    delete[] memory_block;
+    for (void* ptr : fallback_allocs)
+        delete[] static_cast<char*>(ptr);
 }
 
-int* MemoryPool::allocate(size_t size) {
+void MemoryPool::Initialize(size_t size) {
+    delete[] memory_block;
+    pool_size = size;
+    memory_block = new char[size];
+    offset = 0;
+    free_list.clear();
+    fallback_allocs.clear();
+    alloc_count = 0;
+    dealloc_count = 0;
+    reuse_count = 0;
+}
+
+void* MemoryPool::allocate(size_t size) {
+    alloc_count++;
     if (!free_list.empty()) {
-        int* ptr = free_list.back();
+        void* ptr = free_list.back();
         free_list.pop_back();
+        reuse_count++;
         return ptr;
     }
-    int* ptr = new int[size > 0 ? size : chunk_size];
-    pool.push_back(ptr);
+    if (memory_block && offset + size <= pool_size) {
+        void* ptr = memory_block + offset;
+        offset += size;
+        return ptr;
+    }
+    char* ptr = new char[size];
+    fallback_allocs.push_back(ptr);
     return ptr;
 }
 
-void MemoryPool::deallocate(int* ptr) {
-    if (ptr)
+void MemoryPool::deallocate(void* ptr) {
+    if (ptr) {
+        dealloc_count++;
         free_list.push_back(ptr);
+    }
 }

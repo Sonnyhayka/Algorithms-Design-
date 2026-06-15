@@ -1,5 +1,5 @@
 #include "sorting_algorithms.h"
-#include <algorithm>
+#include <utility>
 
 int partition(std::vector<int>& arr, int low, int high) {
     int pivot = arr[high];

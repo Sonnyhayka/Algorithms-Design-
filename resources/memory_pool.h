@@ -2,6 +2,7 @@
 #define MEMORY_POOL_H
 
 #include <cstddef>
+#include <memory>
 #include <vector>
 
 class MemoryPool {
@@ -19,10 +20,10 @@ public:
 
 private:
     size_t pool_size;
-    char* memory_block;
+    std::unique_ptr<char[]> memory_block;
     size_t offset;
     std::vector<void*> free_list;
-    std::vector<void*> fallback_allocs;
+    std::vector<std::unique_ptr<char[]>> fallback_allocs;
 };
 
 #endif

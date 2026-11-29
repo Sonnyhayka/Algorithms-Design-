@@ -91,3 +91,37 @@ TEST(MemoryPool, PoolEfficiency) {
               << " | Fresh allocs: " << (pool.alloc_count - pool.reuse_count)
               << " | Reused: " << pool.reuse_count << std::endl;
 }
+
+TEST(MemoryPool, SmallFreedBlockNotReusedForLargerRequest) {
+    MemoryPool pool;
+    pool.Initialize(4096);
+    void* small = pool.allocate(16);
+    pool.deallocate(small);
+    char* big = static_cast<char*>(pool.allocate(1024));
+    ASSERT_NE(big, nullptr);
+    EXPECT_NE(static_cast<void*>(big), small);
+    for (int i = 0; i < 1024; i++)
+        big[i] = 'x';
+    EXPECT_EQ(pool.reuse_count, static_cast<size_t>(0));
+}
+
+TEST(MemoryPool, DoubleFreeDoesNotHandOutBlockTwice) {
+    MemoryPool pool;
+    pool.Initialize(4096);
+    void* p = pool.allocate(64);
+    pool.deallocate(p);
+    pool.deallocate(p);
+    void* a = pool.allocate(64);
+    void* b = pool.allocate(64);
+    EXPECT_NE(a, b);
+    EXPECT_EQ(pool.dealloc_count, static_cast<size_t>(1));
+}
+
+TEST(MemoryPool, ZeroSizeAllocationsAreDistinct) {
+    MemoryPool pool;
+    pool.Initialize(4096);
+    void* a = pool.allocate(0);
+    void* b = pool.allocate(0);
+    ASSERT_NE(a, nullptr);
+    EXPECT_NE(a, b);
+}

@@ -34,6 +34,7 @@ void heap_sort(std::vector<int>& arr, int low, int high) {
 
 void heap_sort(std::vector<int>& arr, int low, int high, MemoryPool& pool) {
     int n = high - low + 1;
+    if (n <= 1) return;
     int* temp = static_cast<int*>(pool.allocate(n * sizeof(int)));
     for (int i = 0; i < n; i++)
         temp[i] = arr[low + i];

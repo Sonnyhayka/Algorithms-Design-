@@ -22,6 +22,7 @@ void introsort_util(std::vector<int>& arr, int low, int high, int max_depth) {
 
 void introsort(std::vector<int>& arr, int low, int high) {
     int n = high - low + 1;
+    if (n <= 1) return;
     int max_depth = 2 * static_cast<int>(std::log2(n));
     introsort_util(arr, low, high, max_depth);
 }

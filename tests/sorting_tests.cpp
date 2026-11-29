@@ -201,3 +201,18 @@ TEST(Introsort, MemoryPoolTracking) {
               << " | Reuses: " << pool.reuse_count << std::endl;
     EXPECT_GT(pool.alloc_count, static_cast<size_t>(0));
 }
+
+TEST(HeapSort, WithMemoryPoolEmptyRange) {
+    MemoryPool pool;
+    pool.Initialize(1024);
+    std::vector<int> arr;
+    heap_sort(arr, 0, -1, pool);
+    EXPECT_TRUE(arr.empty());
+    EXPECT_EQ(pool.alloc_count, static_cast<size_t>(0));
+}
+
+TEST(Introsort, EmptyRange) {
+    std::vector<int> arr;
+    introsort(arr, 0, -1);
+    EXPECT_TRUE(arr.empty());
+}
